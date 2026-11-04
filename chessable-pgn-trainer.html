@@ -465,6 +465,8 @@
       <div class="controls">
         <button class="primary" id="loadBtn" type="button">Load PGN</button>
         <button id="studyBtn" type="button" disabled>Study</button>
+        <button id="trainFromPositionBtn" type="button" hidden>Train positions starting from here</button>
+        <button id="exitPositionTrainBtn" type="button" hidden>Back to Study</button>
         <button id="newLineBtn" type="button" disabled>Random line</button>
         <button id="flipBtn" type="button">Flip board</button>
         <button id="hintBtn" type="button" disabled>Hint</button>
@@ -526,7 +528,7 @@
         streak: 0,
         loaded: false,
         uploadedText: "",
-        studyMode: false, studyRoot: null, studyPath: []
+        studyMode: false, studyRoot: null, studyPath: [], trainingFromStudy: false, studyReturnPath: [], studyReturnLines: []
       };
 
       function pieceImg(color, type) {
@@ -555,7 +557,9 @@
         toggleMoves: document.getElementById("toggleMovesBtn"),
         autoNext: document.getElementById("autoNextBtn"),
         analyze: document.getElementById("analyzeBtn"),
-        study: document.getElementById("studyBtn")
+        study: document.getElementById("studyBtn"),
+        trainFromPosition: document.getElementById("trainFromPositionBtn"),
+        exitPositionTrain: document.getElementById("exitPositionTrainBtn")
       };
 
       function parseHeaders(pgn) {
@@ -872,7 +876,7 @@
           if (move.color === "w") {
             const num = document.createElement("span");
             num.className = "small";
-            num.textContent = `${Math.floor(index / 2) + 1}. `;
+            num.textContent = `${Number((move.fenBefore || "").split(" ")[5]) || Math.floor(index / 2) + 1}. `;
             els.moves.appendChild(num);
           }
           const token = document.createElement("span");
@@ -892,6 +896,9 @@
 
       function renderStatus() {
         if (state.studyMode) {
+          els.trainFromPosition.hidden = false;
+          els.trainFromPosition.disabled = !studyChildren().length;
+          els.exitPositionTrain.hidden = true;
           els.lineCount.textContent = String(state.lines.length); els.progress.textContent = `${state.studyPath.length} moves`; els.streak.textContent = "—";
           els.hint.disabled = true; els.reveal.disabled = true; els.analyze.disabled = !state.chess; els.autoNext.disabled = true;
           const count = studyChildren().length;
@@ -901,6 +908,8 @@
           const historyAction = touch ? "Tap move history" : "Click move history";
           els.expected.textContent = ""; els.turnNote.textContent = "Choose a listed continuation or " + boardAction.toLowerCase() + ". " + historyAction + " to go back."; return;
         }
+        els.trainFromPosition.hidden = true;
+        els.exitPositionTrain.hidden = !state.trainingFromStudy;
         const expected = currentExpected();
         els.lineCount.textContent = String(state.lines.length);
         els.progress.textContent = `${state.step}/${state.line.length}`;
@@ -925,7 +934,7 @@
           return;
         }
 
-        const moveNumber = Math.floor(state.step / 2) + 1;
+        const moveNumber = Number((expected.fenBefore || "").split(" ")[5]) || Math.floor(state.step / 2) + 1;
         const dots = expected.color === "w" ? "." : "...";
         els.expected.textContent = userToMove() ? `${moveNumber}${dots}` : `${moveNumber}${dots} ${expected.san}`;
         if (userToMove()) {
@@ -1013,6 +1022,7 @@
           if (!state.lines.length) throw new Error("No moves found in that PGN.");
           state.loaded = true;
           state.studyMode = false; els.study.disabled = false; els.study.textContent = "Study";
+          state.trainingFromStudy = false; state.studyReturnLines = []; els.exitPositionTrain.hidden = true;
           els.next.disabled = false;
           const hasCustomStarts = state.lines.some(line => line[0]?.fenBefore && line[0].fenBefore !== new Chess().fen());
           els.note.textContent = `Loaded ${state.lines.length} drill line${state.lines.length === 1 ? "" : "s"}${hasCustomStarts ? " with custom start position support" : ""}.`;
@@ -1021,6 +1031,7 @@
         } catch (error) {
           state.loaded = false;
           state.studyMode = false; els.study.disabled = true; els.study.textContent = "Study";
+          state.trainingFromStudy = false; state.studyReturnLines = []; els.exitPositionTrain.hidden = true;
           state.lines = [];
           state.line = [];
           state.chess = new Chess();
@@ -1093,6 +1104,48 @@
         }
         if (piece && piece.color === state.chess.turn()) { state.selected = square; state.legalTargets = state.chess.moves({ square, verbose: true }).map(move => move.to); }
         draw();
+      }
+
+      function studyDescendantLines(node) {
+        const lines = [];
+        function walk(current, path) {
+          if (!current.children.length && path.length) lines.push(path);
+          current.children.forEach(child => walk(child, path.concat(child)));
+        }
+        walk(node, []);
+        return lines;
+      }
+
+      function trainFromStudyPosition() {
+        const node = studyCurrentNode();
+        const lines = studyDescendantLines(node);
+        if (!lines.length || !state.chess) return;
+        clearAutoNextTimer();
+        state.studyReturnPath = state.studyPath.slice();
+        state.studyReturnLines = state.lines;
+        state.lines = lines; state.trainingFromStudy = true; state.studyMode = false;
+        state.line = lines[Math.floor(Math.random() * lines.length)]; state.step = 0;
+        state.chess = new Chess(); state.chess.load(node === state.studyRoot ? state.studyRoot.children[0].fenBefore : node.fenAfter);
+        state.lastMove = state.studyPath.length ? { from: node.from, to: node.to } : null;
+        state.selected = null; state.legalTargets = []; state.hintSquares = [];
+        els.next.disabled = true; els.study.disabled = true; els.exitPositionTrain.hidden = false;
+        els.lineName.textContent = "Position training";
+        advanceAutoMoves();
+      }
+
+      function exitPositionTraining() {
+        clearAutoNextTimer();
+        state.trainingFromStudy = false; state.studyMode = true;
+        state.lines = state.studyReturnLines; state.studyReturnLines = [];
+        state.studyPath = state.studyReturnPath.slice();
+        const node = studyCurrentNode();
+        state.chess = new Chess();
+        const fen = node === state.studyRoot ? state.studyRoot.children[0]?.fenBefore : node?.fenAfter;
+        if (fen) state.chess.load(fen);
+        state.lastMove = node && node !== state.studyRoot ? { from: node.from, to: node.to } : null;
+        state.selected = null; state.legalTargets = []; state.hintSquares = [];
+        els.next.disabled = true; els.study.disabled = false; els.exitPositionTrain.hidden = true;
+        els.lineName.textContent = "Study"; draw();
       }
 
       function enterStudy() {
@@ -1194,6 +1247,8 @@
 
       els.load.addEventListener("click", loadPgn);
       els.study.addEventListener("click", enterStudy);
+      els.trainFromPosition.addEventListener("click", trainFromStudyPosition);
+      els.exitPositionTrain.addEventListener("click", exitPositionTraining);
 
       const fileInput = document.getElementById("pgnFile");
       if (fileInput) {
