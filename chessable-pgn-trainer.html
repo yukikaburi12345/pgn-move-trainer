@@ -992,8 +992,12 @@
         if (!state.lines.length) return;
         clearAutoNextTimer();
         if (state.lineOrder === "sequential") {
-          state.line = state.lines[state.sequentialIndex % state.lines.length];
-          state.sequentialIndex = (state.sequentialIndex + 1) % state.lines.length;
+          const orderedLines = state.lines
+            .map((line, index) => ({ line, index }))
+            .sort((a, b) => a.line.length - b.line.length || a.index - b.index)
+            .map(item => item.line);
+          state.line = orderedLines[state.sequentialIndex % orderedLines.length];
+          state.sequentialIndex = (state.sequentialIndex + 1) % orderedLines.length;
         } else {
           state.line = state.lines[Math.floor(Math.random() * state.lines.length)];
         }
@@ -1322,4 +1326,3 @@
 </div>
 </body>
 </html>
-
