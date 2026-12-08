@@ -115,6 +115,25 @@
       padding: 9px 10px;
     }
 
+    .mixed-import {
+      display: grid;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .mixed-import summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .mixed-import textarea {
+      min-height: 120px;
+    }
+
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -439,7 +458,7 @@
       <div class="trainer-title">
         <div>
           <h1>PGN Move Trainer</h1>
-          <div class="small">Paste a PGN with branches, pick a side, and drill a random variation.</div>
+          <div class="small">Paste a PGN with branches, pick a side, or import separate PGNs for White and Black.</div>
         </div>
       </div>
 
@@ -452,6 +471,28 @@
         📁 Import PGN file
         <input type="file" id="pgnFile" accept=".pgn">
       </label>
+
+      <details class="mixed-import">
+        <summary>Import separate PGNs for White and Black</summary>
+        <div class="small">Each line from these PGNs will train the matching color. You can paste or upload either PGN; leave the other blank if you only need one side.</div>
+        <label>
+          White training lines
+          <textarea id="whitePgnInput" placeholder="Paste PGN lines where you train as White..."></textarea>
+        </label>
+        <label class="file-upload">
+          📁 Import PGN for White
+          <input type="file" id="whitePgnFile" accept=".pgn">
+        </label>
+        <label>
+          Black training lines
+          <textarea id="blackPgnInput" placeholder="Paste PGN lines where you train as Black..."></textarea>
+        </label>
+        <label class="file-upload">
+          📁 Import PGN for Black
+          <input type="file" id="blackPgnFile" accept=".pgn">
+        </label>
+        <button id="loadMixedBtn" type="button">Load mixed-color PGNs</button>
+      </details>
 
       <label>
         Train side
@@ -540,8 +581,11 @@
 
       const els = {
         pgn: document.getElementById("pgnInput"),
+        whitePgn: document.getElementById("whitePgnInput"),
+        blackPgn: document.getElementById("blackPgnInput"),
         side: document.getElementById("sideSelect"),
         load: document.getElementById("loadBtn"),
+        loadMixed: document.getElementById("loadMixedBtn"),
         next: document.getElementById("newLineBtn"),
         lineOrder: document.getElementById("lineOrderBtn"),
         flip: document.getElementById("flipBtn"),
@@ -709,6 +753,7 @@
       function userToMove() {
         const expected = currentExpected();
         if (!expected) return false;
+        if (state.line.trainingSide) return expected.color === state.line.trainingSide;
         const side = els.side.value;
         return side === "both" || expected.color === (side === "white" ? "w" : "b");
       }
@@ -1010,7 +1055,9 @@
         state.legalTargets = [];
         state.hintSquares = [];
         state.lastMove = null;
-        els.lineName.textContent = `Variation ${state.lines.indexOf(state.line) + 1}`;
+        const variationName = `Variation ${state.lines.indexOf(state.line) + 1}`;
+        const trainingSide = state.line.trainingSide === "w" ? "White" : state.line.trainingSide === "b" ? "Black" : "";
+        els.lineName.textContent = trainingSide ? `${variationName} · Train ${trainingSide}` : variationName;
         advanceAutoMoves();
       }
 
@@ -1042,6 +1089,48 @@
           const hasCustomStarts = state.lines.some(line => line[0]?.fenBefore && line[0].fenBefore !== new Chess().fen());
           els.note.textContent = `Loaded ${state.lines.length} drill line${state.lines.length === 1 ? "" : "s"}${hasCustomStarts ? " with custom start position support" : ""}.`;
           state.streak = 0;
+          chooseRandomLine();
+        } catch (error) {
+          state.loaded = false;
+          state.studyMode = false; els.study.disabled = true; els.study.textContent = "Study";
+          state.trainingFromStudy = false; state.studyReturnLines = []; els.exitPositionTrain.hidden = true;
+          state.lines = [];
+          state.line = [];
+          state.chess = new Chess();
+          els.next.disabled = true;
+          els.lineOrder.disabled = true;
+          els.note.textContent = error.message;
+          els.lineName.textContent = "No line loaded";
+          setStatus("PGN needs attention", "bad");
+          draw();
+        }
+      }
+
+      function loadMixedPgns() {
+        try {
+          clearAutoNextTimer();
+          const whiteText = (els.whitePgn ? els.whitePgn.value : "") || "";
+          const blackText = (els.blackPgn ? els.blackPgn.value : "") || "";
+          if (!whiteText.trim() && !blackText.trim()) {
+            throw new Error("Paste or import at least one White or Black PGN first.");
+          }
+
+          const whiteLines = whiteText.trim() ? collectLines(parsePgn(whiteText)) : [];
+          const blackLines = blackText.trim() ? collectLines(parsePgn(blackText)) : [];
+          whiteLines.forEach(line => { line.trainingSide = "w"; });
+          blackLines.forEach(line => { line.trainingSide = "b"; });
+          state.lines = whiteLines.concat(blackLines);
+          if (!state.lines.length) throw new Error("No moves found in the supplied PGNs.");
+
+          state.loaded = true;
+          state.studyMode = false; els.study.disabled = false; els.study.textContent = "Study";
+          state.trainingFromStudy = false; state.studyReturnLines = []; els.exitPositionTrain.hidden = true;
+          els.next.disabled = false;
+          els.lineOrder.disabled = false;
+          state.sequentialIndex = 0;
+          state.streak = 0;
+          const hasCustomStarts = state.lines.some(line => line[0]?.fenBefore && line[0].fenBefore !== new Chess().fen());
+          els.note.textContent = `Loaded ${whiteLines.length} White line${whiteLines.length === 1 ? "" : "s"} and ${blackLines.length} Black line${blackLines.length === 1 ? "" : "s"}${hasCustomStarts ? " with custom start position support" : ""}.`;
           chooseRandomLine();
         } catch (error) {
           state.loaded = false;
@@ -1283,7 +1372,20 @@
         });
       }
 
+      for (const [inputId, target] of [["whitePgnFile", els.whitePgn], ["blackPgnFile", els.blackPgn]]) {
+        const sideFileInput = document.getElementById(inputId);
+        if (!sideFileInput || !target) continue;
+        sideFileInput.addEventListener("change", (event) => {
+          const file = event.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (e) => { target.value = e.target.result; };
+          reader.readAsText(file);
+        });
+      }
+
       els.next.addEventListener("click", chooseRandomLine);
+      els.loadMixed.addEventListener("click", loadMixedPgns);
       els.lineOrder.addEventListener("click", () => {
         state.lineOrder = state.lineOrder === "random" ? "sequential" : "random";
         state.sequentialIndex = 0;
