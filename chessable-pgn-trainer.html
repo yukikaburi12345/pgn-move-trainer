@@ -1046,6 +1046,8 @@
         } else {
           state.line = state.lines[Math.floor(Math.random() * state.lines.length)];
         }
+        const trainingSide = state.line.trainingSide || (els.side?.value === "b" ? "b" : "w");
+        state.orientation = trainingSide === "b" ? "black" : "white";
         state.chess = new Chess();
         if (state.line[0]?.fenBefore) {
           state.chess.load(state.line[0].fenBefore);
@@ -1056,8 +1058,8 @@
         state.hintSquares = [];
         state.lastMove = null;
         const variationName = `Variation ${state.lines.indexOf(state.line) + 1}`;
-        const trainingSide = state.line.trainingSide === "w" ? "White" : state.line.trainingSide === "b" ? "Black" : "";
-        els.lineName.textContent = trainingSide ? `${variationName} · Train ${trainingSide}` : variationName;
+        const trainingSideLabel = state.line.trainingSide === "w" ? "White" : state.line.trainingSide === "b" ? "Black" : "";
+        els.lineName.textContent = trainingSideLabel ? `${variationName} · Train ${trainingSideLabel}` : variationName;
         advanceAutoMoves();
       }
 
