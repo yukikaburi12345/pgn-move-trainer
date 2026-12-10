@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6f2">
+  <title>First Move Audit — Stockfish game review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div class="brand"><div class="brandmark">♞</div><span>first move audit</span></div>
+      <div class="topright"><span>YOUR PRIVATE REVIEW DESK</span><span class="pill">PUBLIC GAME ARCHIVE</span></div>
+    </header>
+
+    <section class="hero">
+        <div><p class="eyebrow">Stockfish game review</p><h1>Find your first missed move.</h1><p>Pick a game from your Chess.com history, then jump to any move on its scorecard.</p></div>
+      <div class="hero-tag">GAMES → REPERTOIRE FILTER → STOCKFISH</div>
+    </section>
+
+    <div class="layout">
+      <aside class="card setup">
+        <div class="section-head">Your Chess.com games <span class="step">01 / ACCOUNT</span></div>
+        <div class="field">
+          <label for="username">Chess.com username</label><input id="username" class="text-input" type="text" autocomplete="off" placeholder="e.g. yourusername">
+        </div>
+        <div class="field"><label>Recent games to check</label><select id="gameCount"><option value="10">Last 10 games</option><option value="15">Last 15 games</option><option value="20" selected>Last 20 games</option></select><p class="hint">Loads public games from your Chess.com archive.</p></div>
+        <div class="section-head subhead">Opening repertoire <span class="step">02 / OPTIONAL</span></div>
+        <p class="hint intro-hint">Import your White and Black lines once to skip those moves in future reviews.</p>
+        <div class="field">
+          <label>White repertoire</label>
+          <label class="upload compact"><span class="upload-icon">♔</span><span><strong>Import White PGN</strong><small>Lines you play as White</small></span><input id="whiteFile" type="file" accept=".pgn,.txt,text/plain"></label>
+          <div class="filename" id="whiteName">Not imported — White games analyzed from move 1</div>
+        </div>
+        <div class="field">
+          <label>Black repertoire</label>
+          <label class="upload compact"><span class="upload-icon">♚</span><span><strong>Import Black PGN</strong><small>Lines you play as Black</small></span><input id="blackFile" type="file" accept=".pgn,.txt,text/plain"></label>
+          <div class="filename" id="blackName">Not imported — Black games analyzed from move 1</div>
+        </div>
+        <details class="paste-details"><summary>Paste repertoire PGN instead</summary><textarea id="whiteText" class="pgnbox smaller" placeholder="White repertoire PGN…"></textarea><textarea id="blackText" class="pgnbox smaller" placeholder="Black repertoire PGN…"></textarea></details>
+        <div class="section-head subhead">Review settings <span class="step">03 / ENGINE</span></div>
+        <div class="field"><label>Stockfish depth</label><select id="depth"><option value="10">10 · quicker</option><option value="12" selected>12 · balanced</option><option value="15">15 · deeper</option><option value="18">18 · most thorough</option></select><p class="hint">Runs on your device. Deeper analysis takes longer.</p></div>
+        <div class="field"><label>Count as a miss from</label><div class="threshold-row"><input id="threshold" type="range" min="0" max="100" step="5" value="30"><strong><span id="thresholdValue">0.30</span> pawns</strong></div><p class="hint">A move is flagged when it scores this much below Stockfish’s best move.</p></div>
+        <button class="primary" id="analyzeBtn" disabled>Fetch & analyze games <span>↗</span></button>
+        <button class="stop-btn" id="stopBtn" hidden>Stop analysis</button>
+        <div class="status" id="status">Enter your Chess.com username to get started.</div>
+        <div class="privacy-note"><span>●</span> Game data is read from Chess.com. Stockfish runs on your device.</div>
+      </aside>
+
+      <main class="workspace">
+        <section class="card overview">
+          <div class="section-head">Your first missed move <span class="step" id="resultCount">WAITING FOR GAMES</span></div>
+          <div id="featured" class="featured-empty"><div class="empty-icon">♟</div><strong>Your review will appear here</strong><p>Enter your Chess.com username, choose a game count, and start the review.</p></div>
+        </section>
+        <section class="card boardcard">
+          <div class="boardtop"><div><strong id="boardTitle">Game position</strong><span id="boardSubtitle">Your first move flagged by Stockfish will show here.</span></div><span class="position-count" id="boardCount">START POSITION</span></div>
+          <div class="boardwrap"><div class="ranks" id="ranks"></div><div class="board" id="board" aria-label="Chess board"></div><div class="files" id="files"></div></div>
+          <div class="boardctrl"><button class="iconbtn" id="startMoveBtn" title="First move">|◀</button><button class="iconbtn" id="prevMoveBtn" title="Previous move">◀</button><button class="iconbtn" id="nextMoveBtn" title="Next move">▶</button><button class="iconbtn" id="endMoveBtn" title="Last move">▶|</button><button class="iconbtn" id="flipBtn" title="Flip board">⇅</button><span class="board-legend"><i class="legend-played"></i> Played <i class="legend-best"></i> Best move</span></div>
+          <div class="boardfoot"><span id="turnLabel">WHITE TO MOVE</span><span id="fenLabel">STANDARD START</span></div>
+        </section>
+        <section class="card movebar"><div class="moves-head"><h3>Game score</h3><span id="moveContextLabel">Select a game to browse every move.</span></div><div id="moveContext" class="moves"><span class="freq-empty">Every move in the selected game will appear here.</span></div></section>
+        <section class="card results-card">
+          <div class="results-head"><div><h2>Your recent games</h2><p>Select a row to open its full move list. Click a move to jump to that position.</p></div><button id="exportBtn" class="secondary-btn" disabled>Export results</button></div>
+          <div id="results"><div class="results-empty">No games analyzed yet.</div></div>
+        </section>
+      </main>
+      <aside class="rightcol">
+        <section class="card side engine-card"><div class="engine-top"><h3>Engine analysis</h3><span class="engine-badge"><i></i> STOCKFISH</span></div><p id="engineIntro" class="freq-empty">Pick a result to compare your move with Stockfish’s best move.</p><div id="engineAnalysis"></div><div class="engine-foot">Move loss is measured from the player’s point of view.</div></section>
+        <section class="card side"><h3>How repertoire filtering works</h3><div class="how-item"><span>01</span><p>Import White and Black repertoire PGNs separately. Multiple lines in one PGN are fine.</p></div><div class="how-item"><span>02</span><p>When your move matches a repertoire continuation, the audit skips it and follows the game.</p></div><div class="how-item"><span>03</span><p>After a line ends or your move leaves it, Stockfish checks your moves until it finds a miss.</p></div></section>
+        <section class="card side note-card"><h3>About this review</h3><p>Stockfish compares its top move with the move you played at the same position. The first move in each game that reaches your selected pawn-loss threshold is shown.</p><p>Analysis strength depends on the selected depth and your device.</p></section>
+      </aside>
+    </div>
+    <footer class="footer">Independent tool · not affiliated with Chess.com · Chess board and piece artwork reused from your PGN Move Trainer · <a href="https://github.com/jhlywa/chess.js/blob/master/LICENSE" target="_blank" rel="noreferrer">chess.js 1.4.0 · BSD-2-Clause</a> · <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">Stockfish.js 19 · GPL-3.0</a></footer>
+  </div>
+</body>
+</html>
