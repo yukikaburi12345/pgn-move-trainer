@@ -572,7 +572,7 @@
         streak: 0,
         loaded: false,
         uploadedText: "",
-        studyMode: false, studyRoot: null, studyPath: [], trainingFromStudy: false, studyReturnPath: [], studyReturnLines: []
+        studyMode: false, studyRoot: null, studyPath: [], studyPositionMoves: new Map(), trainingFromStudy: false, studyReturnPath: [], studyReturnLines: []
       };
 
       function pieceImg(color, type) {
@@ -1170,7 +1170,22 @@
       }
 
       function studyChildren() {
-        return studyCurrentNode()?.children || [];
+        const fen = state.chess?.fen();
+        const parent = studyCurrentNode();
+        return (state.studyPositionMoves.get(fen) || []).map(move => ({ ...move, parent }));
+      }
+
+      function buildStudyPositionIndex(lines) {
+        const positions = new Map();
+        for (const line of lines) {
+          for (const move of line) {
+            const key = move.fenBefore;
+            if (!positions.has(key)) positions.set(key, new Map());
+            const identity = `${move.from}${move.to}${move.promotion || ""}`;
+            if (!positions.get(key).has(identity)) positions.get(key).set(identity, move);
+          }
+        }
+        return new Map([...positions].map(([fen, moves]) => [fen, [...moves.values()]]));
       }
 
       function studyTo(length) {
@@ -1206,7 +1221,7 @@
         const from = state.selected; state.selected = null; state.legalTargets = [];
         const candidate = state.chess.moves({ square: from, verbose: true }).find(move => move.to === square);
         if (candidate) {
-          const child = (studyCurrentNode()?.children || []).find(node => node.from === from && node.to === square && (node.promotion || "") === (candidate.promotion || ""));
+          const child = studyChildren().find(node => node.from === from && node.to === square && (node.promotion || "") === (candidate.promotion || ""));
           if (child) { studyPlay(child); return; }
         }
         if (piece && piece.color === state.chess.turn()) { state.selected = square; state.legalTargets = state.chess.moves({ square, verbose: true }).map(move => move.to); }
@@ -1215,11 +1230,16 @@
 
       function studyDescendantLines(node) {
         const lines = [];
-        function walk(current, path) {
-          if (!current.children.length && path.length) lines.push(path);
-          current.children.forEach(child => walk(child, path.concat(child)));
+        const startFen = node === state.studyRoot ? state.chess?.fen() : node?.fenAfter;
+        function walk(fen, path, seen) {
+          const children = state.studyPositionMoves.get(fen) || [];
+          if (!children.length && path.length) { lines.push(path); return; }
+          for (const child of children) {
+            if (seen.has(child.fenAfter)) continue;
+            walk(child.fenAfter, path.concat(child), new Set([...seen, child.fenAfter]));
+          }
         }
-        walk(node, []);
+        if (startFen) walk(startFen, [], new Set([startFen]));
         return lines;
       }
 
@@ -1232,7 +1252,8 @@
         state.studyReturnLines = state.lines;
         state.lines = lines; state.trainingFromStudy = true; state.studyMode = false;
         state.line = lines[Math.floor(Math.random() * lines.length)]; state.step = 0;
-        state.chess = new Chess(); state.chess.load(node === state.studyRoot ? state.studyRoot.children[0].fenBefore : node.fenAfter);
+        const startFen = node === state.studyRoot ? state.chess.fen() : node.fenAfter;
+        state.chess = new Chess(); state.chess.load(startFen);
         state.lastMove = state.studyPath.length ? { from: node.from, to: node.to } : null;
         state.selected = null; state.legalTargets = []; state.hintSquares = [];
         els.next.disabled = true; els.study.disabled = true; els.exitPositionTrain.hidden = false;
@@ -1266,6 +1287,7 @@
           // Build from the loaded drill lines so Study always has the same
           // variations the trainer counted, even if parser tree state is stale.
           state.studyRoot = buildStudyTree(state.lines);
+          state.studyPositionMoves = buildStudyPositionIndex(state.lines);
           state.studyPath = []; state.movesHidden = false;
           state.chess = new Chess();
           if (firstMove?.fenBefore) state.chess.load(firstMove.fenBefore);
