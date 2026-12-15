@@ -1047,9 +1047,9 @@
           state.line = state.lines[Math.floor(Math.random() * state.lines.length)];
         }
         const selectedSide = els.side?.value;
-        const trainingSide = selectedSide === "black" || selectedSide === "b" ? "b"
+        const trainingSide = state.line.trainingSide || (selectedSide === "black" || selectedSide === "b" ? "b"
           : selectedSide === "white" || selectedSide === "w" ? "w"
-          : state.line.trainingSide || "w";
+          : "w");
         state.orientation = trainingSide === "b" ? "black" : "white";
         state.chess = new Chess();
         if (state.line[0]?.fenBefore) {
